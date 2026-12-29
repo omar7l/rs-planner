@@ -4,6 +4,8 @@ import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prism
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
+import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
+import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { AddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/add.team.member.dto';
 import {
   AdminInviteDto,
@@ -23,7 +25,9 @@ export class AdminTeamsService {
     private _organizationRepository: OrganizationRepository,
     private _organizationService: OrganizationService,
     private _usersService: UsersService,
-    private _integrationRepository: IntegrationRepository
+    private _integrationRepository: IntegrationRepository,
+    private _paymentService: PaymentService,
+    private _mediaService: MediaService
   ) {}
 
   async list() {
@@ -63,6 +67,26 @@ export class AdminTeamsService {
       throw new HttpException('Team not found', 404);
     }
     return org;
+  }
+
+  // Same order as AuthService.cancelBillingAndDeleteAccount: billing is
+  // cancelled before anything is deleted, a failure stops the deletion so it
+  // can be retried, nothing keeps charging a deleted team
+  private async cancelBilling(orgIds: string[]) {
+    for (const orgId of orgIds) {
+      try {
+        await this._paymentService.cancelAllSubscriptions(orgId);
+      } catch (err) {
+        this._logger.error(
+          `Could not cancel the subscription of ${orgId}`,
+          err
+        );
+        throw new HttpException(
+          'Could not cancel the subscription, please try again',
+          400
+        );
+      }
+    }
   }
 
   /** Invitation link for a new or existing person; also emailed when asked. */
@@ -125,7 +149,10 @@ export class AdminTeamsService {
     return { ok: true };
   }
 
-  /** Deletes a person's account. Teams they solely own are deleted with their channels. */
+  /**
+   * Deletes a person's account. Teams they solely own are deleted with their
+   * channels, billing and media files.
+   */
   async deleteUser(admin: User, userId: string) {
     if (userId === admin.id) {
       throw new HttpException('You cannot delete your own account here', 400);
@@ -137,19 +164,34 @@ export class AdminTeamsService {
     if (target.isSuperAdmin) {
       throw new HttpException('Remove super admin rights before deleting this account', 400);
     }
-    await this._usersService.deleteAccount(userId);
+    await this.cancelBilling(
+      (await this._usersService.getOrgsToDeleteForAccount(userId)).map(
+        (org) => org.id
+      )
+    );
+    const { deletedOrgs } = await this._usersService.deleteAccount(userId);
+    for (const org of deletedOrgs) {
+      // not awaited and never throws: the account is deleted either way
+      this._mediaService.startDeleteOrganizationMedia(org.id);
+    }
     this._logger.log(`Super admin ${admin.id} deleted user ${userId}`);
     return { ok: true };
   }
 
-  /** Soft-deletes a team and disconnects its channels; members keep their other teams. */
+  /**
+   * Soft-deletes a team, cancels its billing, disconnects its channels and
+   * removes its media files; members keep their other teams.
+   */
   async deleteTeam(admin: User, orgId: string, currentOrgId: string) {
     if (orgId === currentOrgId) {
       throw new HttpException('Switch to another team before deleting this one', 400);
     }
     await this.team(orgId);
+    await this.cancelBilling([orgId]);
     await this._integrationRepository.deleteIntegrationsForAccount(orgId);
     await this._organizationRepository.deleteOrganization(orgId);
+    // not awaited and never throws: the team is deleted either way
+    this._mediaService.startDeleteOrganizationMedia(orgId);
     this._logger.log(`Super admin ${admin.id} deleted team ${orgId}`);
     return { ok: true };
   }
