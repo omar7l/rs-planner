@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,15 @@ import {
   prepareUploadParts,
   signPart,
 } from '../../libraries/nestjs-libraries/src/upload/r2.uploader';
+
+// Uploads belong to the organization that started them (upstream's ownership
+// check in r2.uploader): every key used here is owned by the test organization.
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({
+  ioRedis: {
+    get: async () => 'org-test',
+    set: async () => 'OK',
+  },
+}));
 
 function responseCapture() {
   let body: any;
@@ -44,9 +53,14 @@ describe('R2 multipart URLs for direct browser uploads', () => {
     const capture = responseCapture();
     await signPart(
       {
-        body: { key: 'video.mp4', uploadId: 'local-upload', partNumber: 1 },
+        body: {
+          key: 'video000000000000000.mp4',
+          uploadId: 'local-upload',
+          partNumber: 1,
+        },
       } as Request,
-      capture.response
+      capture.response,
+      'org-test'
     );
     let received: Buffer;
     const storage = createServer(async (req, res) => {
@@ -84,9 +98,14 @@ describe('R2 multipart URLs for direct browser uploads', () => {
     const capture = responseCapture();
     await signPart(
       {
-        body: { key: 'video.mp4', uploadId: 'local-upload', partNumber: 1 },
+        body: {
+          key: 'video000000000000000.mp4',
+          uploadId: 'local-upload',
+          partNumber: 1,
+        },
       } as Request,
-      capture.response
+      capture.response,
+      'org-test'
     );
     expectBrowserUploadSignature(capture.body().url);
   });
@@ -97,13 +116,14 @@ describe('R2 multipart URLs for direct browser uploads', () => {
       {
         body: {
           partData: {
-            key: 'video.mp4',
+            key: 'video000000000000000.mp4',
             uploadId: 'local-upload',
             parts: [{ number: 1 }],
           },
         },
       } as Request,
-      capture.response
+      capture.response,
+      'org-test'
     );
     expectBrowserUploadSignature(capture.body().presignedUrls[1]);
   });

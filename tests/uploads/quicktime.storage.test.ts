@@ -21,6 +21,15 @@ import { LocalStorage } from '../../libraries/nestjs-libraries/src/upload/local.
 import { CloudflareStorage } from '../../libraries/nestjs-libraries/src/upload/cloudflare.storage';
 import { uploadStreamToStorage } from '../../libraries/nestjs-libraries/src/upload/custom.upload.validation';
 
+// Uploads belong to the organization that started them (upstream's ownership
+// check in r2.uploader): every key used here is owned by the test organization.
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({
+  ioRedis: {
+    get: async () => 'org-test',
+    set: async () => 'OK',
+  },
+}));
+
 const movie = readFileSync(new URL('./fixtures/iphone.mov', import.meta.url));
 function capture() {
   let code = 200,
@@ -72,7 +81,8 @@ describe('native QuickTime uploads', () => {
     const created = capture();
     await createMultipartUpload(
       { body: { file: { name: 'IMG_1234.MOV' }, fileHash: 'fixture' } } as any,
-      created.response
+      created.response,
+      'org-test'
     );
     expect(created.code()).toBe(200);
     expect(created.body().key).toMatch(/\.mov$/);
@@ -86,7 +96,8 @@ describe('native QuickTime uploads', () => {
           parts: [{ PartNumber: 1, ETag: 'fixture' }],
         },
       } as any,
-      completed.response
+      completed.response,
+      'org-test'
     );
     expect(completed.code()).toBe(200);
     expect(result.Location).toMatch(/\.mov$/);
@@ -140,11 +151,18 @@ describe('native QuickTime uploads', () => {
     storage(readFileSync(new URL('./fixtures/video.mp4', import.meta.url)));
     const completed = capture();
     const result = await completeMultipartUpload(
-      { body: { key: 'iphone.mov', uploadId: 'fixture', parts: [] } } as any,
-      completed.response
+      {
+        body: {
+          key: 'iphone00000000000000.mov',
+          uploadId: 'fixture',
+          parts: [],
+        },
+      } as any,
+      completed.response,
+      'org-test'
     );
     expect(completed.code()).toBe(200);
-    expect(result.Location).toMatch(/\/iphone\.mov$/);
+    expect(result.Location).toMatch(/\/iphone00000000000000\.mov$/);
   });
   it('detects QuickTime bytes for a buffered upload instead of trusting the supplied MIME', async () => {
     const send = vi
@@ -161,8 +179,14 @@ describe('native QuickTime uploads', () => {
     expect(command.input.Body).toEqual(movie);
   });
   it.each([
-    ['disguised.mov', Buffer.from('<html>This is not a movie</html>')],
-    ['disguised.mp4', Buffer.from('<html>This is not a movie</html>')],
+    [
+      'disguised00000000000.mov',
+      Buffer.from('<html>This is not a movie</html>'),
+    ],
+    [
+      'disguised00000000000.mp4',
+      Buffer.from('<html>This is not a movie</html>'),
+    ],
   ])(
     'rejects and removes content that does not match %s',
     async (key, bytes) => {
@@ -172,7 +196,8 @@ describe('native QuickTime uploads', () => {
         completed = capture();
       await completeMultipartUpload(
         { body: { key, uploadId: 'fixture', parts: [] } } as any,
-        completed.response
+        completed.response,
+        'org-test'
       );
       expect(completed.code()).toBe(400);
       expect(completed.body()).toEqual({
@@ -191,19 +216,24 @@ describe('native QuickTime uploads', () => {
       completed = capture();
     const result = await completeMultipartUpload(
       {
-        body: { key: 'mac-export.mp4', uploadId: 'fixture', parts: [] },
+        body: {
+          key: 'macExport00000000000.mp4',
+          uploadId: 'fixture',
+          parts: [],
+        },
       } as any,
-      completed.response
+      completed.response,
+      'org-test'
     );
     expect(completed.code()).toBe(200);
-    expect(result.Location).toMatch(/\/mac-export\.mov$/);
-    expect(result.Key).toBe('mac-export.mov');
+    expect(result.Location).toMatch(/\/macExport00000000000\.mov$/);
+    expect(result.Key).toBe('macExport00000000000.mov');
     const copied = send.mock.calls.find(
       ([command]) => command instanceof CopyObjectCommand
     )![0] as CopyObjectCommand;
     expect(copied.input).toMatchObject({
-      Key: 'mac-export.mov',
-      CopySource: 'local-test-bucket/mac-export.mp4',
+      Key: 'macExport00000000000.mov',
+      CopySource: 'local-test-bucket/macExport00000000000.mp4',
       ContentType: 'video/quicktime',
       MetadataDirective: 'REPLACE',
       Metadata: { 'x-amz-meta-file-hash': 'fixture-hash' },
@@ -211,7 +241,7 @@ describe('native QuickTime uploads', () => {
     const deleted = send.mock.calls.find(
       ([command]) => command instanceof DeleteObjectCommand
     )![0] as DeleteObjectCommand;
-    expect(deleted.input.Key).toBe('mac-export.mp4');
+    expect(deleted.input.Key).toBe('macExport00000000000.mp4');
   });
   it('fails completion and removes temporary objects if correcting the container fails', async () => {
     const send = storage(movie),
@@ -223,9 +253,14 @@ describe('native QuickTime uploads', () => {
     });
     await completeMultipartUpload(
       {
-        body: { key: 'failed-export.mp4', uploadId: 'fixture', parts: [] },
+        body: {
+          key: 'failedExport00000000.mp4',
+          uploadId: 'fixture',
+          parts: [],
+        },
       } as any,
-      completed.response
+      completed.response,
+      'org-test'
     );
     expect(completed.code()).toBe(500);
     expect(
@@ -233,7 +268,7 @@ describe('native QuickTime uploads', () => {
         .map(([command]) => command)
         .filter((command) => command instanceof DeleteObjectCommand)
         .map((command) => command.input.Key)
-    ).toEqual(['failed-export.mp4', 'failed-export.mov']);
+    ).toEqual(['failedExport00000000.mp4', 'failedExport00000000.mov']);
   });
   it('rejects arbitrary stream contents before writing to storage', async () => {
     const cloud = new CloudflareStorage(
