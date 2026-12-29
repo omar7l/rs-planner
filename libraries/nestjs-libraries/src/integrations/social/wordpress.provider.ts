@@ -4,12 +4,16 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  SocialAbstract,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import dayjs from 'dayjs';
 import { Integration } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { WordpressDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/wordpress.dto';
 import slugify from 'slugify';
+import { isPlainObject } from 'lodash';
 // import FormData from 'form-data';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
@@ -235,12 +239,20 @@ export class WordpressProvider
   @Tool({
     description: 'Get list of post types',
     dataSchema: [],
+    mcp: {
+      title: 'List Post Types',
+      name: 'postTypesList',
+      description: 'List the types of content the WordPress site can publish',
+    },
   })
   async postTypes(token: string) {
     const postTypes = await this.wpGet(token, '/wp-json/wp/v2/types');
 
-    return Object.entries<any>(postTypes).reduce((all, [key, value]) => {
+    return Object.entries<any>(
+      isPlainObject(postTypes) ? postTypes : {}
+    ).reduce((all, [key, value]) => {
       if (
+        !isPlainObject(value) ||
         key.indexOf('wp_') > -1 ||
         key.indexOf('nav_') > -1 ||
         key === 'attachment'
@@ -260,6 +272,10 @@ export class WordpressProvider
   @Tool({
     description: 'Get list of categories',
     dataSchema: [],
+    mcp: {
+      title: 'List Categories',
+      description: 'List the categories of the WordPress site a post can have',
+    },
   })
   async categoriesList(token: string) {
     const categories = await this.wpGet(
@@ -278,6 +294,10 @@ export class WordpressProvider
   @Tool({
     description: 'Get list of tags',
     dataSchema: [],
+    mcp: {
+      title: 'List Tags',
+      description: 'List the tags of the WordPress site a post can have',
+    },
   })
   async tagsList(token: string) {
     const tags = await this.wpGet(token, '/wp-json/wp/v2/tags?per_page=100');
@@ -303,6 +323,20 @@ export class WordpressProvider
     const auth = Buffer.from(`${body.username}:${body.password}`).toString(
       'base64'
     );
+
+    const type = postDetails?.[0]?.settings?.type;
+    const siteTypes = await this.postTypes(accessToken);
+    if (
+      !type ||
+      !siteTypes.some((siteType: { id: string }) => siteType.id === type)
+    ) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ type }),
+        '{}',
+        'The selected post type is not available on the connected WordPress site'
+      );
+    }
 
     let mediaId = '';
     if (postDetails?.[0]?.settings?.main_image?.path) {
@@ -341,30 +375,27 @@ export class WordpressProvider
       .filter((tag) => !isNaN(tag));
 
     const submit = await (
-      await this.fetch(
-        `${body.domain}/wp-json/wp/v2/${postDetails?.[0]?.settings?.type}`,
-        {
-          headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Type': 'application/json',
-            'User-Agent': WORDPRESS_USER_AGENT,
-          },
-          method: 'POST',
-          body: JSON.stringify({
-            title: postDetails?.[0]?.settings?.title,
-            content: postDetails?.[0]?.message,
-            slug: slugify(postDetails?.[0]?.settings?.title, {
-              lower: true,
-              strict: true,
-              trim: true,
-            }),
-            status: postDetails?.[0]?.settings?.status || 'publish',
-            ...(categories.length ? { categories } : {}),
-            ...(tags.length ? { tags } : {}),
-            ...(mediaId ? { featured_media: mediaId } : {}),
+      await this.fetch(`${body.domain}/wp-json/wp/v2/${type}`, {
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+          'User-Agent': WORDPRESS_USER_AGENT,
+        },
+        method: 'POST',
+        body: JSON.stringify({
+          title: postDetails?.[0]?.settings?.title,
+          content: postDetails?.[0]?.message,
+          slug: slugify(postDetails?.[0]?.settings?.title, {
+            lower: true,
+            strict: true,
+            trim: true,
           }),
-        }
-      )
+          status: postDetails?.[0]?.settings?.status || 'publish',
+          ...(categories.length ? { categories } : {}),
+          ...(tags.length ? { tags } : {}),
+          ...(mediaId ? { featured_media: mediaId } : {}),
+        }),
+      })
     ).json();
 
     return [

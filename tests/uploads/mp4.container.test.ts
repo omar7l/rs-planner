@@ -9,6 +9,15 @@ import {
 } from '@aws-sdk/client-s3';
 import { completeMultipartUpload } from '../../libraries/nestjs-libraries/src/upload/r2.uploader';
 
+// Uploads belong to the organization that started them (upstream's ownership
+// check in r2.uploader): every key used here is owned by the test organization.
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({
+  ioRedis: {
+    get: async () => 'org-test',
+    set: async () => 'OK',
+  },
+}));
+
 afterEach(() => vi.restoreAllMocks());
 
 async function completeMp4(bytes: Buffer) {
@@ -17,8 +26,8 @@ async function completeMp4(bytes: Buffer) {
     .mockImplementation(async (command: any) => {
       if (command instanceof CompleteMultipartUploadCommand)
         return {
-          Location: 'https://storage.example.test/padded.mp4',
-          Key: 'padded.mp4',
+          Location: 'https://storage.example.test/padded00000000000000.mp4',
+          Key: 'padded00000000000000.mp4',
         };
       if (command instanceof GetObjectCommand) {
         const range = /bytes=(\d+)-(\d+)/.exec(
@@ -47,8 +56,11 @@ async function completeMp4(bytes: Buffer) {
     },
   };
   const result = await completeMultipartUpload(
-    { body: { key: 'padded.mp4', uploadId: 'fixture', parts: [] } } as any,
-    response as any
+    {
+      body: { key: 'padded00000000000000.mp4', uploadId: 'fixture', parts: [] },
+    } as any,
+    response as any,
+    'org-test'
   );
   return { code, body, result, send };
 }
@@ -62,7 +74,7 @@ describe('MP4 container validation', () => {
     );
     const { code, body, result, send } = await completeMp4(bytes);
     expect({ code, body }).toEqual({ code: 200, body: undefined });
-    expect(result.Location).toMatch(/\/padded\.mp4$/);
+    expect(result.Location).toMatch(/\/padded00000000000000\.mp4$/);
     expect(
       send.mock.calls.some(
         ([command]) => command instanceof DeleteObjectCommand

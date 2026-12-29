@@ -35,7 +35,11 @@ for (const [address, prefix] of blockedIPv4Ranges) {
   const low = ((c << 8) | d).toString(16);
   blockedIps.addSubnet(`64:ff9b::${high}:${low}`, 96 + prefix, 'ipv6');
   blockedIps.addSubnet(`2002:${high}:${low}::`, 16 + prefix, 'ipv6');
+  // and in IPv4-translated form (::ffff:0:0/96, SIIT)
+  blockedIps.addSubnet(`::ffff:0:${high}:${low}`, 96 + prefix, 'ipv6');
 }
+
+blockedIps.addSubnet('64:ff9b:1::', 48, 'ipv6'); // local-use NAT64 (RFC 8215)
 
 blockedIps.addSubnet('::', 96, 'ipv6'); // unspecified, loopback, IPv4-compatible
 blockedIps.addSubnet('fe80::', 10, 'ipv6'); // link-local
@@ -113,6 +117,29 @@ export async function isSafePublicHttpsUrl(value: unknown): Promise<boolean> {
   }
 }
 
+// The addresses this Postiz answers on. Exact hosts (with their port) and not
+// the whole domain: self-hosters run n8n and the like next to Postiz.
+export function isOwnUrl(value: unknown): boolean {
+  const host = (url?: unknown) => {
+    try {
+      const parsed = new URL(String(url));
+      return `${parsed.hostname.replace(/\.$/, '')}:${parsed.port}`;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const target = host(value);
+  return (
+    !!target &&
+    [
+      process.env.FRONTEND_URL,
+      process.env.NEXT_PUBLIC_BACKEND_URL,
+      process.env.MCP_URL,
+    ].some((url) => host(url) === target)
+  );
+}
+
 @ValidatorConstraint({ name: 'IsSafeWebhookUrl', async: true })
 export class IsSafeWebhookUrlConstraint implements ValidatorConstraintInterface {
   async validate(value: unknown, _args: ValidationArguments): Promise<boolean> {
@@ -131,6 +158,28 @@ export function IsSafeWebhookUrl(validationOptions?: ValidationOptions) {
       propertyName,
       options: validationOptions,
       validator: IsSafeWebhookUrlConstraint,
+    });
+  };
+}
+
+@ValidatorConstraint({ name: 'IsNotOwnUrl' })
+export class IsNotOwnUrlConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown, _args: ValidationArguments): boolean {
+    return !isOwnUrl(value);
+  }
+
+  defaultMessage(_args: ValidationArguments): string {
+    return 'URL cannot be an address of Postiz itself';
+  }
+}
+
+export function IsNotOwnUrl(validationOptions?: ValidationOptions) {
+  return function (object: object, propertyName: string) {
+    registerDecorator({
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: IsNotOwnUrlConstraint,
     });
   };
 }

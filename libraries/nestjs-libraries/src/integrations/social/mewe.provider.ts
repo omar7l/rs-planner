@@ -12,6 +12,7 @@ import { Integration } from '@prisma/client';
 import { MeweDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/mewe.dto';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { isVideoFile } from '@gitroom/helpers/utils/is.video.file';
+import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 
 export class MeweProvider extends SocialAbstract implements SocialProvider {
   identifier = 'mewe';
@@ -168,7 +169,16 @@ export class MeweProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
-  @Tool({ description: 'Groups', dataSchema: [] })
+  @Tool({
+    description: 'Groups',
+    dataSchema: [],
+    mcp: {
+      title: 'List Groups',
+      name: 'groupsList',
+      description:
+        'List the MeWe groups of the user a post can be published to',
+    },
+  })
   async groups(
     accessToken: string,
     params: any,
@@ -205,7 +215,10 @@ export class MeweProvider extends SocialAbstract implements SocialProvider {
     accessToken: string,
     mediaPath: string
   ): Promise<string> {
-    const mediaResponse = await fetch(mediaPath);
+    const mediaResponse = await fetch(mediaPath, {
+      // @ts-ignore - undici-only option; blocks SSRF to internal IPs
+      dispatcher: getSsrfSafeDispatcher(),
+    });
     const blob = await mediaResponse.blob();
     const fileName = mediaPath.split('/').pop() || 'photo.jpg';
 
