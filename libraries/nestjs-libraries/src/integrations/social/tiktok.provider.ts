@@ -47,6 +47,9 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     'user.info.stats',
   ];
   override maxConcurrentJob = 10000;
+  // Access tokens last 24h: renew them in the background so a dead login is
+  // noticed within a day, not when the next post goes out.
+  refreshCron = true;
   dto = TikTokDto;
   editor = 'normal' as const;
   maxLength() {
