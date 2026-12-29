@@ -384,7 +384,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       name,
       accessToken: access_token,
       refreshToken: access_token,
-      expiresIn: dayjs().add(59, 'days').unix() - dayjs().unix(),
+      // The page token saved after the page step never expires, and
+      // refreshToken() can't renew it - a made-up 59-day date made previews
+      // and analytics flag working channels for a reconnect.
+      expiresIn: 999999999,
       picture: picture?.data?.url || '',
       username: '',
     };
