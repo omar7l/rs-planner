@@ -62,11 +62,24 @@ pointing at the website, so both hosts load.
 (Until 29 Dec 2026 these pointed to `legal.rahielstudios.ch`, which serves an
 invalid certificate and 404.)
 
-The App Review draft currently lists `manage_fundraisers`, `public_profile` and
-"Marketing API Access Tier". These come from use cases the planner does not
-use. Remove the use cases the planner never calls before submitting:
-fundraisers, catalog, Audience Network, the four Marketing API and ads use
-cases, Messenger and Live Video. Reviewers reject requests they can't see used.
+App Review draft (state 30 Dec 2026):
+
+- `manage_fundraisers` and "Marketing API Access Tier" were removed from the
+  draft (the use cases stay; Meta does not let you delete a use case whose
+  permission is required). Only `public_profile` is left.
+- `instagram_business_content_publish` and `instagram_business_manage_comments`
+  were added to the "Manage messaging & content on Instagram" use case. All four
+  Instagram-login permissions now show "Ready for testing".
+- The Marketing API use cases stay: the Hub's system user "rahiel hub reader"
+  is an admin on this app. The Hub documents its own app ("Rahiel Marketing
+  Hub"), but check before removing them.
+
+## 2b. Tech Provider (decision for Omar)
+
+"Add to App Review" on any Instagram permission opens "become a Tech
+Provider". Meta requires it for apps that access other businesses' data
+(clients' Instagram accounts). It needs business verification plus App Review
+and **cannot be reversed**. Click it only after business verification passes.
 
 ## 3. Permissions to request
 
