@@ -925,7 +925,7 @@ export class InstagramProvider
         // alt_text is only supported on images (single or carousel item),
         // not on videos or stories
         const altText =
-          m.alt && !isStory && !hasExtension(m.path, 'mp4')
+          m.alt && !isStory && !isVideoFile(m.path)
             ? `&alt_text=${encodeURIComponent(m.alt)}`
             : ``;
 
