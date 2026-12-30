@@ -26,7 +26,7 @@ Portfolio details (Business settings → Business info), which must match the do
 
 - Legal name: `Rahiel Agency`
 - Address: `Neuweilerstrasse 19, 4054 Basel, Switzerland`
-- Phone: `+41784044961`
+- Phone: `+41767593103` (the Amorli business line; it is shown on the `amorli.ch` Impressum, which names Rahiel Agency with the same address and UID)
 - Website: `https://rahielstudios.ch/` (the earlier `https://www.rahielstudios.ch/` does not resolve)
 - Tax ID: `CHE-206.429.905`
 
@@ -38,18 +38,17 @@ Documents (upload two, each showing name **and** address):
 - A second document from the last 12 months with `Rahiel Agency` and the same
   address: a bank statement, a VAT/tax letter or a utility or phone bill.
 
-Contact method: choose **domain verification**. In Business settings → Brand safety → Domains,
-`rahielstudios.ch` was added and waits for one of:
+Contact method: **domain verification**. `rahielstudios.ch` is **Verified** in
+Business settings → Brand safety → Domains (30 Dec 2026), through this DNS TXT
+record at Infomaniak:
+`facebook-domain-verification=rwbr3q61479j0ablhhiuk0acnyvrei`. Keep that record.
 
-- DNS TXT record at Infomaniak on `rahielstudios.ch`:
-  `facebook-domain-verification=rwbr3q61479j0ablhhiuk0acnyvrei`
-- or the meta tag in the homepage `<head>`:
-  `<meta name="facebook-domain-verification" content="rwbr3q61479j0ablhhiuk0acnyvrei" />`
+Next: upload the two documents, then click **Resubmit** under Security Center →
+Business verification.
 
-Then click **Verify domain**, then **Resubmit** under Security Center → Business verification.
-
-Website check (`https://rahielstudios.ch/impressum`): shows Rahiel Agency, the
-address and the UID. Missing: the phone number. Optional: a `www` record
+Website check: `https://rahielstudios.ch/` shows Rahiel Agency, the address and
+the UID, but no phone. `https://amorli.ch/impressum` shows Rahiel Agency, the
+address, the UID and the phone `+41 76 759 31 03`. Optional: a `www` record
 pointing at the website, so both hosts load.
 
 ## 2. App settings (App settings → Basic)
